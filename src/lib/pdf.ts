@@ -155,15 +155,15 @@ export async function loadPdfFromFile(file: File): Promise<SourceDoc> {
   }
 }
 
-export function sampleHandoutUrl(): string {
+export function sampleHandoutUrl(file: string): string {
   const base =
     typeof window !== 'undefined'
       ? String((window as unknown as { __ZHITU_SAMPLE_BASE__?: string }).__ZHITU_SAMPLE_BASE__ || '').replace(/\/+$/, '')
       : ''
-  return base + '/samples/sample-handout.pdf'
+  return base + '/samples/' + file
 }
 
-export async function loadSamplePdf(url = sampleHandoutUrl(), fileName = '示例讲义 · 数据结构与算法 第4章.pdf'): Promise<SourceDoc> {
+export async function loadSamplePdf(url: string, fileName: string): Promise<SourceDoc> {
   let res: Response
   try {
     res = await fetch(url)

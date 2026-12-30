@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { api, ApiError } from './api'
 import { runPipeline, regenerateQuiz, type PipelineEvent } from './orchestrator'
-import { loadPdfFromFile, loadSamplePdf, clearSessionPdf, hasRenderablePdf } from './pdf'
+import { loadPdfFromFile, loadSamplePdf, clearSessionPdf, hasRenderablePdf, sampleHandoutUrl } from './pdf'
+import { nextSampleIndex, readSampleIndex, sampleAt, writeSampleIndex } from './samples'
 import { isAnswerCorrect } from './grade'
 import { parsePackFile } from './exportPack'
 import { ocrCurrentPdf } from './ocr'
@@ -298,9 +299,12 @@ export const useApp = create<AppState>((set, get) => {
     },
 
     ingestSample: async () => {
-      set({ stage: 'reading', busyNote: '正在加载示例讲义…', error: null })
+      const idx = readSampleIndex()
+      const sample = sampleAt(idx)
+      set({ stage: 'reading', busyNote: `正在加载示例讲义《${sample.label}》…`, error: null })
       try {
-        const doc = await loadSamplePdf()
+        const doc = await loadSamplePdf(sampleHandoutUrl(sample.file), sample.fileName)
+        writeSampleIndex(nextSampleIndex(idx))
         await beginRun(doc)
       } catch (e) {
         set({ stage: 'error', busyNote: null, error: (e as Error)?.message || '示例讲义加载失败。' })

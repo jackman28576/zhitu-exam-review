@@ -89,9 +89,9 @@ zhitu/
 ├─ netlify/functions/
 │  ├─ api.mjs         # 路由：/api/health · /api/parse-pdf · /api/agent/<id> · /api/stats
 │  └─ lib/            # llm 调用与校验重试 · text 文本工具 · pdf-url · store（Blobs/内存）· cache 结果缓存 · guard 来源校验/额度/统计 · agents/ 七个智能体
-├─ public/samples/    # 示例讲义（数据结构与算法 · 第 4 章 树与二叉树）
+├─ public/samples/    # 5 份轮换的示例讲义（数据结构与算法、计算机网络、高等数学、Python 程序设计、概率论与数理统计）
 ├─ tests/             # 测试素材（讲义 ×2、非讲义 ×4、扫描件 ×1）· unit/ 单元测试 · e2e_flows.py · shots/
-├─ scripts/           # smoke-agents.mjs（终端直跑流水线）· build-standalone.mjs · make_fixtures.py · make_scanned_fixture.py · gen-font-css.mjs
+├─ scripts/           # smoke-agents.mjs（终端直跑流水线）· build-standalone.mjs · make_fixtures.py · make_extra_handouts.py · make_scanned_fixture.py · gen-font-css.mjs
 ├─ .github/workflows/ # ci.yml：typecheck + 单测 + build
 └─ netlify.toml · vite.config.ts · .env.example
 ```
@@ -173,7 +173,7 @@ curl.exe -H "x-admin-token: <你的 ADMIN_TOKEN>" https://zhitu-exam-review.netl
 
 | 命令 | 作用 |
 | --- | --- |
-| `npm test` | Vitest 单元测试（26 项）：版面感知文本提取、引文定位、缓存键与读写、来源校验、每日额度、费用估算、判分、导图构建、复习包导出/导入与 HTML 转义 |
+| `npm test` | Vitest 单元测试（29 项）：版面感知文本提取、引文定位、缓存键与读写、来源校验、每日额度、费用估算、判分、导图构建、复习包导出/导入与 HTML 转义、示例讲义列表与轮换 |
 | `npm run typecheck` | TypeScript 严格检查 |
 | `node scripts/smoke-agents.mjs public/samples/sample-handout.pdf` | 终端直跑完整流水线（解析 → 七个智能体 → 审校） |
 | `node scripts/smoke-agents.mjs tests/fixtures/not-handout-resume.pdf` | 验证非讲义会被识卷拦截 |
@@ -190,6 +190,8 @@ CI：`.github/workflows/ci.yml` 在每次 push / PR 时执行 `npm ci` → `npm 
 - 单文件网页版用 `file://` 直接打开实测通过：示例讲义跨域加载并生成 28 个知识点、12 道题，页面无报错。
 - 审校真实拦下过出题智能体算错数的题（题设“度为 2 的结点 7 个、度为 3 的结点 5 个”，按公式叶子数应为 27 而选项里没有），将其移出题单并记录在审校报告里。
 - 升级后复测（2026-12-30 下午）：《操作系统》第 3 章（版面感知提取）→ 24 个知识点、12 道题，审校由 `deepseek-v4-pro` 复核并给出“未发现题目答案或知识点讲解存在有把握的错误”；同一份讲义第二次生成 6.1 秒、7 个环节全部命中缓存；导出复习包 110 KB 并可原样导入；扫描件测试素材 `scanned-handout.pdf`（纯图片、0 字符）被识卷拦截后点 OCR，约 41 秒完成识别并生成 5 个知识点、5 道题；`npm test` 26 项全过。
+- 示例讲义轮换（2026-12-30 傍晚）：首页“用示例讲义试试”改为在 5 份讲义间轮换（数据结构与算法 → 计算机网络 → 高等数学 → Python 程序设计 → 概率论与数理统计，选中的序号记在浏览器里，页面显示“示例轮换 2/5”与“换一份”）。线上实测：《计算机网络》第 3 章示例（9 页）→ 21 个知识点、12 道题，首次 61.9 秒，生成后回到首页自动显示下一份（高等数学 3/5）；单文件版 `file://` 下轮换与跨域加载新示例均通过；`npm test` 29 项全过。
+- 5 份示例讲义生成：`sample-handout.pdf` 由 `python scripts/make_fixtures.py` 生成；`sample-network.pdf`、`sample-calculus.pdf`、`sample-python.pdf`、`sample-probability.pdf` 由 `python scripts/make_extra_handouts.py` 生成（同时写出到桌面资料夹 08-试传讲义）。
 
 测试素材：`tests/fixtures/handout-os.pdf`（操作系统 · 第 3 章 进程管理）、`not-handout-resume/contract/invoice/novel.pdf`，均由 `python scripts/make_fixtures.py` 生成（Edge 打印为 PDF，带真实文字层）；`tests/fixtures/scanned-handout.pdf` 由 `python scripts/make_scanned_fixture.py` 生成（Pillow 把文字画成图片再存为 PDF，没有文字层，用于验证扫描件拦截与 OCR）。
 

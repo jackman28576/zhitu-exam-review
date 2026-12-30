@@ -1,6 +1,7 @@
 import { useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { useApp } from '../lib/store'
 import { AGENT_INFO, AGENT_ORDER } from '../lib/agentInfo'
+import { SAMPLE_HANDOUTS, nextSampleIndex, readSampleIndex, sampleAt, writeSampleIndex } from '../lib/samples'
 import { AgentGlyph, IconArrowRight, IconLink, IconUpload, LogoMark } from './Icons'
 
 function isValidHttpUrl(s: string): boolean {
@@ -28,6 +29,14 @@ export default function Landing() {
   const [url, setUrl] = useState('')
   const [urlErr, setUrlErr] = useState<string | null>(null)
   const [importErr, setImportErr] = useState<string | null>(null)
+  const [sampleIdx, setSampleIdx] = useState<number>(() => readSampleIndex())
+  const sample = sampleAt(sampleIdx)
+
+  const cycleSample = () => {
+    const next = nextSampleIndex(sampleIdx)
+    writeSampleIndex(next)
+    setSampleIdx(next)
+  }
 
   const pickFile = () => inputRef.current?.click()
 
@@ -202,6 +211,15 @@ export default function Landing() {
                     e.target.value = ''
                   }}
                 />
+              </div>
+              <div className="sample-row">
+                <span className="sample-pos">
+                  示例轮换 {sampleIdx + 1}/{SAMPLE_HANDOUTS.length}
+                </span>
+                <span className="sample-name">{sample.label}</span>
+                <button type="button" className="link-btn" onClick={cycleSample}>
+                  换一份
+                </button>
               </div>
               {importErr && (
                 <p className="url-err" role="alert">

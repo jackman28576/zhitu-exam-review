@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { isAnswerCorrect } from '../../src/lib/grade'
 import { buildMapTree, fingerprintOf, quizSummary } from '../../src/lib/orchestrator'
 import { buildPackHtml, buildPackJson, exportFileName, parsePackFile } from '../../src/lib/exportPack'
+import { SAMPLE_HANDOUTS, nextSampleIndex, normalizeSampleIndex, readSampleIndex, sampleAt, writeSampleIndex } from '../../src/lib/samples'
 import type { Point, PointFull, Question, RawMindMap, SourceDoc, StudyPack } from '../../src/lib/types'
 
 const point: Point = {
@@ -132,5 +133,35 @@ describe('复习包导出 / 导入', () => {
   it('导出文件名去掉非法字符', () => {
     expect(exportFileName(makePack('第4章 树/二叉树:性质?'), 'html')).toBe('知图复习包-第4章 树 二叉树 性质.html')
     expect(exportFileName(makePack(''), 'json')).toBe('知图复习包-复习包.json')
+  })
+})
+
+describe('示例讲义轮换', () => {
+  it('至少 5 份示例，文件名与展示名不重复，且以原始示例开头', () => {
+    expect(SAMPLE_HANDOUTS.length).toBe(5)
+    expect(SAMPLE_HANDOUTS[0].file).toBe('sample-handout.pdf')
+    expect(new Set(SAMPLE_HANDOUTS.map((s) => s.file)).size).toBe(SAMPLE_HANDOUTS.length)
+    expect(new Set(SAMPLE_HANDOUTS.map((s) => s.fileName)).size).toBe(SAMPLE_HANDOUTS.length)
+    for (const s of SAMPLE_HANDOUTS) {
+      expect(s.file).toMatch(/^sample-[a-z]+\.pdf$/)
+      expect(s.label.length).toBeGreaterThan(4)
+      expect(s.fileName.endsWith('.pdf')).toBe(true)
+    }
+  })
+  it('下一份索引循环回到开头，越界与非法值被归一化', () => {
+    expect(nextSampleIndex(0, 5)).toBe(1)
+    expect(nextSampleIndex(3, 5)).toBe(4)
+    expect(nextSampleIndex(4, 5)).toBe(0)
+    expect(normalizeSampleIndex(-1, 5)).toBe(4)
+    expect(normalizeSampleIndex(11, 5)).toBe(1)
+    expect(normalizeSampleIndex(Number.NaN, 5)).toBe(0)
+    expect(normalizeSampleIndex(2, 0)).toBe(0)
+    expect(sampleAt(4).file).toBe('sample-probability.pdf')
+    expect(sampleAt(5).file).toBe('sample-handout.pdf')
+    expect(sampleAt(-1).file).toBe('sample-probability.pdf')
+  })
+  it('没有 localStorage 时读写不报错，默认从第一份开始', () => {
+    expect(readSampleIndex()).toBe(0)
+    expect(() => writeSampleIndex(3)).not.toThrow()
   })
 })
