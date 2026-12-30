@@ -4,7 +4,7 @@
 
 上传一份 PDF 讲义，「知图」会把它变成三样东西：**一张知识点思维导图**、**一份按导图顺序排列、带原文页码的精讲清单**、**一套可以直接在网页上作答的自测题**。如果上传的不是讲义，第一位智能体会把它拦下，直接提示 **“暂不支持此功能”**，不生成任何内容。
 
-- 在线体验：https://zhitu-exam-review.netlify.app（发布后填入）
+- 在线体验：https://zhitu-exam-review.netlify.app
 - 源码仓库：https://github.com/jackman28576/zhitu-exam-review
 
 ![落地页](docs/screenshots/01-landing.png)
@@ -115,7 +115,7 @@ npm run dev                          # 打开 http://127.0.0.1:5173
 
 ## 部署
 
-项目已按 Netlify 配置好（`netlify.toml`：`npm run build` → `dist`，函数目录 `netlify/functions`，`pdfjs-dist` 外置交给运行时解析）：
+项目已按 Netlify 配置好（`netlify.toml`：`npm run build` → `dist`，函数目录 `netlify/functions`；`pdfjs-dist` 外置交给运行时解析，并用 `included_files` 显式带上它运行时动态加载的 `pdf.worker.mjs`、`cmaps/`、`standard_fonts/`，否则「PDF 链接导入」在线上会解析失败）：
 
 ```powershell
 npx netlify-cli login
@@ -124,7 +124,7 @@ npx netlify-cli env:set DEEPSEEK_API_KEY=<你的 key>
 npx netlify-cli deploy --build --prod
 ```
 
-也可以把仓库连接到 Netlify 自动发布，只需在站点设置里添加上面的环境变量。
+也可以把仓库连接到 Netlify 自动发布，只需在站点设置里添加上面的环境变量。新站点若被 Netlify 默认的访问保护拦住（返回 `Login Redirect` / 401），在站点设置的访问控制里关闭登录要求即可。
 
 ---
 
@@ -134,14 +134,15 @@ npx netlify-cli deploy --build --prod
 | --- | --- |
 | `node scripts/smoke-agents.mjs public/samples/sample-handout.pdf` | 终端直跑完整流水线（解析 → 七个智能体 → 审校） |
 | `node scripts/smoke-agents.mjs tests/fixtures/not-handout-resume.pdf` | 验证非讲义会被识卷拦截 |
-| `python tests/e2e_flows.py` | 浏览器端到端（先 `npm run dev`）：简历 → 暂不支持；操作系统讲义 → 导图 / 清单 / 原文抽屉 / 审校报告 / 答题 / 成绩 / 移动端检查，并在 `tests/shots/` 生成截图 |
+| `python tests/e2e_flows.py` | 浏览器端到端（先 `npm run dev`，或设 `ZHITU_BASE=https://zhitu-exam-review.netlify.app` 直测线上）：简历 → 暂不支持；操作系统讲义 → 导图 / 清单 / 原文抽屉 / 审校报告 / 答题 / 成绩 / 移动端检查，并在 `tests/shots/` 生成截图 |
 | `npm run typecheck` | TypeScript 严格检查 |
 
 **实测结果**（2026-12-30）
 
 - 识卷：`个人简历`、`房屋租赁合同`、`增值税发票`、`小说` 四份非讲义全部拦截；两份讲义全部通过。
 - 示例讲义（《数据结构与算法》第 4 章，15 页）→ 26 个知识点、12 道题，页码核验 26/26；端到端耗时约 15–20 秒。
-- 《操作系统》第 3 章（10 页）→ 24 个知识点、12 道题，页码核验 24/24。
+- 《操作系统》第 3 章（10 页）→ 23 个知识点、12 道题，页码核验 23/23。
+- 线上（Netlify）复跑端到端全部通过：非讲义提示“暂不支持此功能”、讲义生成导图/清单/原文页/自测与报告、移动端无横向溢出；PDF 链接导入线上可用。
 - 审校真实拦下过出题智能体算错数的题（题设“度为 2 的结点 7 个、度为 3 的结点 5 个”，按公式叶子数应为 27 而选项里没有），将其移出题单并记录在审校报告里。
 
 测试素材：`tests/fixtures/handout-os.pdf`（操作系统 · 第 3 章 进程管理）、`not-handout-resume/contract/invoice/novel.pdf`，均由 `python scripts/make_fixtures.py` 生成（Edge 打印为 PDF，带真实文字层）。
