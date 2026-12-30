@@ -8,8 +8,14 @@
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
-  # pdfjs-dist 体积大且带可选的 Node 原生 canvas 依赖，交给运行时按 node_modules 解析
+  # pdfjs-dist 体积大且带可选的 Node 原生 canvas 依赖，交给运行时按 node_modules 解析；
+  # worker 与字体/CMap 数据是运行时动态加载的，打包器追踪不到，需要显式带上
   external_node_modules = ["pdfjs-dist"]
+  included_files = [
+    "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+    "node_modules/pdfjs-dist/cmaps/**",
+    "node_modules/pdfjs-dist/standard_fonts/**",
+  ]
 
 [[headers]]
   for = "/assets/*"
