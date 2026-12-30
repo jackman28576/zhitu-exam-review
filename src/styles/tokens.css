@@ -1,0 +1,64 @@
+/* 知图 · 设计变量 —— “讲义批注”编辑风：冷调纸面 + 墨黑 + 圆珠笔钴蓝 + 荧光笔黄 */
+:root {
+  /* 纸面与墨色 */
+  --paper: #f1f2ee;
+  --paper-2: #e7e9e3;
+  --paper-3: #dfe2da;
+  --surface: #fcfcfa;
+  --white: #ffffff;
+  --ink: #15181d;
+  --ink-2: #3d4452;
+  --ink-3: #69717f;
+  --line: #d8dbd3;
+  --line-2: #c1c5bb;
+  --line-3: #a9aea2;
+
+  /* 主强调：圆珠笔钴蓝 */
+  --cobalt: #1d3fbf;
+  --cobalt-deep: #152f93;
+  --cobalt-soft: #e2e8fb;
+  --cobalt-tint: #f0f3fd;
+
+  /* 荧光笔黄 */
+  --hiliter: #f4e43a;
+  --hiliter-soft: #faf3b4;
+  --hiliter-tint: #fdfbe6;
+
+  /* 语义色 */
+  --ok: #0c8168;
+  --ok-soft: #dbf1ea;
+  --warn: #c9561a;
+  --warn-soft: #fae8da;
+  --bad: #bf332a;
+  --bad-soft: #f9e1de;
+
+  /* 导图分支配色（6 组） */
+  --b0: #1d3fbf;
+  --b1: #0c8578;
+  --b2: #d2631c;
+  --b3: #7738a6;
+  --b4: #987800;
+  --b5: #bf2a62;
+  --b0-soft: #e2e8fb;
+  --b1-soft: #d9f1ee;
+  --b2-soft: #fbe8da;
+  --b3-soft: #efe3f8;
+  --b4-soft: #f3eecb;
+  --b5-soft: #f8e0ea;
+
+  /* 圆角与阴影 */
+  --r-s: 6px;
+  --r-m: 10px;
+  --r-l: 16px;
+  --shadow-1: 0 1px 2px rgba(21, 24, 29, 0.06), 0 6px 18px -10px rgba(21, 24, 29, 0.18);
+  --shadow-2: 0 2px 4px rgba(21, 24, 29, 0.06), 0 22px 48px -22px rgba(21, 24, 29, 0.34);
+  --shadow-pop: 0 1px 0 rgba(21, 24, 29, 0.05), 0 3px 0 rgba(21, 24, 29, 0.9);
+
+  /* 字体：Archivo 负责拉丁字母与数字，Noto Sans SC 负责中文 */
+  --font-sans: 'Archivo Variable', 'Noto Sans SC Variable', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif;
+
+  /* 层级 */
+  --z-sticky: 20;
+  --z-drawer: 60;
+  --z-toast: 80;
+}
