@@ -13,10 +13,13 @@ export function env(key, fallback = '') {
 }
 
 export function llmConfig() {
+  const model = env('LLM_MODEL', 'deepseek-chat')
   return {
     apiKey: env('DEEPSEEK_API_KEY'),
     baseUrl: env('LLM_BASE_URL', 'https://api.deepseek.com').replace(/\/+$/, ''),
-    model: env('LLM_MODEL', 'deepseek-chat'),
+    model,
+    // 审校默认换一个模型，避免“自己复核自己”；未配置时与主模型相同
+    reviewModel: env('LLM_REVIEW_MODEL') || model,
   }
 }
 
@@ -43,12 +46,13 @@ function extractJson(text) {
   }
 }
 
-/** 单次调用，返回解析后的 JSON 与用量 */
-export async function chatJSON({ system, user, maxTokens = 1800, temperature = 0.2, timeoutMs = 50000 }) {
+/** 单次调用，返回解析后的 JSON 与用量；model 可指定另一个模型（如审校用），reasoningEffort 控制思考强度（low/high/max） */
+export async function chatJSON({ system, user, maxTokens = 1800, temperature = 0.2, timeoutMs = 50000, model: modelOverride, reasoningEffort }) {
   const { apiKey, baseUrl, model } = llmConfig()
   if (!apiKey) throw new AgentError('llm_not_configured', '服务端尚未配置模型密钥（DEEPSEEK_API_KEY）。', 503)
+  const useModel = modelOverride || model
   const body = {
-    model,
+    model: useModel,
     messages: [
       ...(system ? [{ role: 'system', content: system }] : []),
       { role: 'user', content: user },
@@ -56,6 +60,8 @@ export async function chatJSON({ system, user, maxTokens = 1800, temperature = 0
     response_format: { type: 'json_object' },
     max_tokens: maxTokens,
     temperature,
+    // reasoningEffort：low / high / max 走思考强度参数；off 关闭思考模式（最快、最省）
+    ...(reasoningEffort === 'off' ? { thinking: { type: 'disabled' } } : reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
     stream: false,
   }
   const t0 = Date.now()
@@ -88,7 +94,7 @@ export async function chatJSON({ system, user, maxTokens = 1800, temperature = 0
   return {
     data: parsed,
     meta: {
-      model: data?.model || model,
+      model: data?.model || useModel,
       calls: 1,
       promptTokens: usage.prompt_tokens || 0,
       completionTokens: usage.completion_tokens || 0,
@@ -101,7 +107,7 @@ export async function chatJSON({ system, user, maxTokens = 1800, temperature = 0
  * 调用模型并校验；校验或解析失败时把错误反馈给模型重试（最多 attempts 次）。
  * validate(data) 返回 { ok: true, value } 或 { ok: false, error: '...' }
  */
-export async function runStructured({ system, user, validate, attempts = 3, maxTokens = 1800, temperature = 0.2 }) {
+export async function runStructured({ system, user, validate, attempts = 3, maxTokens = 1800, temperature = 0.2, model }) {
   let note = ''
   let lastErr = ''
   let totalMeta = { model: '', calls: 0, promptTokens: 0, completionTokens: 0 }
@@ -111,7 +117,7 @@ export async function runStructured({ system, user, validate, attempts = 3, maxT
       : user
     let out
     try {
-      out = await chatJSON({ system, user: prompt, maxTokens, temperature })
+      out = await chatJSON({ system, user: prompt, maxTokens, temperature, model })
     } catch (e) {
       lastErr = e.message
       if (e.code === 'llm_bad_json') {

@@ -1,7 +1,10 @@
 import { create } from 'zustand'
 import { api, ApiError } from './api'
 import { runPipeline, regenerateQuiz, type PipelineEvent } from './orchestrator'
-import { loadPdfFromFile, loadSamplePdf, clearSessionPdf } from './pdf'
+import { loadPdfFromFile, loadSamplePdf, clearSessionPdf, hasRenderablePdf } from './pdf'
+import { isAnswerCorrect } from './grade'
+import { parsePackFile } from './exportPack'
+import { ocrCurrentPdf } from './ocr'
 import type {
   AgentId,
   AgentRun,
@@ -42,6 +45,7 @@ export interface QuizState {
 }
 
 const LAST_KEY = 'zhitu:last-session-v1'
+const INPROGRESS_KEY = 'zhitu:inprogress-v1'
 const masteryKey = (fp: string) => `zhitu:mastery:${fp}`
 
 function idleRuns(): Record<AgentId, AgentRun> {
@@ -67,23 +71,6 @@ function saveMastery(fp: string, m: MasteryMap) {
   }
 }
 
-function normalizeText(s: string) {
-  return String(s ?? '')
-    .toLowerCase()
-    .replace(/[\s\u3000]+/g, '')
-    .replace(/[，。、；：？！“”‘’"'（）()《》〈〉【】\[\]{}…—–\-·.,;:?!~`|/\\_]/g, '')
-}
-
-export function isAnswerCorrect(q: Question, value: number[] | string): boolean {
-  if (q.type === 'fill') {
-    const v = normalizeText(String(value))
-    return v.length > 0 && (q.accepted || []).some((a) => normalizeText(a) === v)
-  }
-  const picked = [...new Set(value as number[])].sort((a, b) => a - b)
-  const ans = [...(q.answer || [])].sort((a, b) => a - b)
-  return picked.length === ans.length && picked.every((x, i) => x === ans[i])
-}
-
 interface StoredSession {
   pack: StudyPack
   source: SourceDoc
@@ -102,6 +89,40 @@ function readStored(): StoredSession | null {
   }
 }
 
+// 生成被中断（刷新/关页/断网）时保留当时的讲义页面，下次可从上次进度继续：
+// 已经完成的环节命中服务端缓存会直接复用，只补跑没做完的部分。
+interface InprogressSession {
+  source: SourceDoc
+  startedAt: number
+}
+
+function readInprogress(): InprogressSession | null {
+  try {
+    const raw = localStorage.getItem(INPROGRESS_KEY)
+    if (!raw) return null
+    const s = JSON.parse(raw) as InprogressSession
+    const src = s?.source
+    if (!src?.pages?.length || typeof src.fileName !== 'string') return null
+    return s
+  } catch {
+    return null
+  }
+}
+function saveInprogress(source: SourceDoc) {
+  try {
+    localStorage.setItem(INPROGRESS_KEY, JSON.stringify({ source, startedAt: Date.now() }))
+  } catch {
+    /* 存储已满时忽略 */
+  }
+}
+function clearInprogress() {
+  try {
+    localStorage.removeItem(INPROGRESS_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
 let controller: AbortController | null = null
 
 export interface AppState {
@@ -117,12 +138,21 @@ export interface AppState {
   busyNote: string | null
   quiz: QuizState
   hasStored: boolean
+  /** 上次生成被中断时留下的讲义，可继续生成（已完成的环节走缓存） */
+  resumeDoc: SourceDoc | null
+  /** 扫描件 OCR（实验性） */
+  ocrRunning: boolean
+  ocrNote: string | null
+  ocrError: string | null
 
   ingestFile: (file: File) => Promise<void>
   ingestSample: () => Promise<void>
   ingestUrl: (url: string) => Promise<void>
   retry: () => Promise<void>
   restoreStored: () => void
+  resumeInterrupted: () => Promise<void>
+  importPackFile: (file: File) => Promise<void>
+  ocrScanned: () => Promise<void>
   reset: () => void
   setTab: (tab: ViewTab) => void
   openDrawer: (d: DrawerState) => void
@@ -172,19 +202,23 @@ export const useApp = create<AppState>((set, get) => {
         break
       case 'rejected':
         patchRun(e.agent, (r) => ({ ...r, status: 'rejected', endedAt: now, summary: e.summary }))
-        set({ stage: 'unsupported' })
+        clearInprogress()
+        set({ stage: 'unsupported', resumeDoc: null })
         break
       case 'gate':
         set({ gate: e.gate })
         break
       case 'pack': {
         const masteries = loadMastery(e.pack.fingerprint)
+        clearInprogress()
         set({
           pack: e.pack,
           stage: 'done',
           mastery: masteries,
           tab: 'map',
           quiz: { ...emptyQuiz(), questions: e.pack.quiz, phase: e.pack.quiz.length ? 'running' : 'idle' },
+          hasStored: true,
+          resumeDoc: null,
         })
         try {
           if (st.source) localStorage.setItem(LAST_KEY, JSON.stringify({ pack: e.pack, source: st.source, runs: get().runs }))
@@ -201,6 +235,7 @@ export const useApp = create<AppState>((set, get) => {
     controller?.abort()
     controller = new AbortController()
     if (doc.kind === 'url') clearSessionPdf()
+    saveInprogress(doc)
     set({
       stage: 'running',
       source: doc,
@@ -212,6 +247,9 @@ export const useApp = create<AppState>((set, get) => {
       drawer: null,
       mastery: {},
       quiz: emptyQuiz(),
+      ocrRunning: false,
+      ocrNote: null,
+      ocrError: null,
     })
     try {
       await runPipeline(doc, applyEvent, controller.signal)
@@ -223,11 +261,13 @@ export const useApp = create<AppState>((set, get) => {
       if (running) {
         set({ runs: { ...runs, [running]: { ...runs[running], status: 'error', endedAt: Date.now(), error: msg } } })
       }
-      set({ stage: 'error', error: msg })
+      // 保留中断现场：回到首页后可“继续上次未完成的讲义”，已完成环节命中缓存
+      set({ stage: 'error', error: msg, resumeDoc: doc })
     }
   }
 
   const initialStored = typeof window !== 'undefined' ? readStored() : null
+  const initialResume = typeof window !== 'undefined' ? readInprogress() : null
 
   return {
     stage: 'idle',
@@ -242,6 +282,10 @@ export const useApp = create<AppState>((set, get) => {
     busyNote: null,
     quiz: emptyQuiz(),
     hasStored: Boolean(initialStored),
+    resumeDoc: initialResume?.source ?? null,
+    ocrRunning: false,
+    ocrNote: null,
+    ocrError: null,
 
     ingestFile: async (file) => {
       set({ stage: 'reading', busyNote: `正在解析《${file.name}》…`, error: null })
@@ -310,12 +354,96 @@ export const useApp = create<AppState>((set, get) => {
         quiz: { ...emptyQuiz(), questions: s.pack.quiz, phase: s.pack.quiz.length ? 'running' : 'idle' },
         tab: 'map',
         error: null,
+        hasStored: true,
+        ocrRunning: false,
+        ocrNote: null,
+        ocrError: null,
       })
+    },
+
+    resumeInterrupted: async () => {
+      const doc = get().resumeDoc
+      if (!doc) return
+      clearSessionPdf()
+      await beginRun(doc)
+    },
+
+    importPackFile: async (file) => {
+      let text = ''
+      try {
+        text = await file.text()
+      } catch {
+        throw new Error('读取文件失败，请重试。')
+      }
+      const data = parsePackFile(text)
+      const pack = data.pack
+      const src: SourceDoc =
+        data.source && Array.isArray(data.source.pages) && data.source.pages.length
+          ? data.source
+          : {
+              kind: pack.doc.sourceKind || 'upload',
+              fileName: pack.doc.fileName || `${pack.doc.title}.pdf`,
+              pageCount: pack.doc.pageCount || 0,
+              pages: [],
+              totalChars: pack.doc.totalChars || 0,
+            }
+      controller?.abort()
+      controller = null
+      clearSessionPdf()
+      clearInprogress()
+      const mastery: MasteryMap = data.mastery && typeof data.mastery === 'object' ? data.mastery : loadMastery(pack.fingerprint)
+      saveMastery(pack.fingerprint, mastery)
+      try {
+        localStorage.setItem(LAST_KEY, JSON.stringify({ pack, source: src, runs: idleRuns() }))
+      } catch {
+        /* ignore */
+      }
+      set({
+        stage: 'done',
+        source: src,
+        gate: pack.gate,
+        runs: idleRuns(),
+        pack,
+        mastery,
+        quiz: { ...emptyQuiz(), questions: pack.quiz, phase: pack.quiz.length ? 'running' : 'idle' },
+        tab: 'map',
+        error: null,
+        busyNote: null,
+        drawer: null,
+        hasStored: true,
+        resumeDoc: null,
+        ocrRunning: false,
+        ocrNote: null,
+        ocrError: null,
+      })
+    },
+
+    ocrScanned: async () => {
+      const src = get().source
+      if (!src || get().ocrRunning) return
+      if (!hasRenderablePdf()) {
+        set({ ocrError: '链接导入的扫描件没有原始文件，请直接上传 PDF 文件后再试 OCR。' })
+        return
+      }
+      set({ ocrRunning: true, ocrNote: '正在准备 OCR 识别引擎（首次需联网下载约 4 MB 语言模型）…', ocrError: null })
+      try {
+        const pages = await ocrCurrentPdf((_done, _total, label) => set({ ocrNote: label }))
+        const totalChars = pages.reduce((n, p) => n + p.text.replace(/\s/g, '').length, 0)
+        if (totalChars < 60) {
+          throw new Error('OCR 没有识别出足够的文字：可能是页面太模糊，或讲义超过 30 页上限。可以换更清晰的扫描件，或先用 WPS / Adobe 等工具转成文字版 PDF。')
+        }
+        const doc: SourceDoc = { kind: src.kind, fileName: src.fileName, pageCount: pages.length, pages, totalChars }
+        set({ ocrRunning: false, ocrNote: null })
+        await beginRun(doc)
+      } catch (e) {
+        set({ ocrRunning: false, ocrNote: null, ocrError: (e as Error)?.message || 'OCR 识别失败，请稍后重试。' })
+      }
     },
 
     reset: () => {
       controller?.abort()
       controller = null
+      clearInprogress()
       set({
         stage: 'idle',
         source: null,
@@ -328,6 +456,10 @@ export const useApp = create<AppState>((set, get) => {
         busyNote: null,
         quiz: emptyQuiz(),
         tab: 'map',
+        resumeDoc: null,
+        ocrRunning: false,
+        ocrNote: null,
+        ocrError: null,
       })
     },
 

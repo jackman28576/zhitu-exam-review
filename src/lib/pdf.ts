@@ -1,8 +1,9 @@
 import * as pdfjs from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import workerSource from 'pdfjs-dist/build/pdf.worker.min.mjs?raw'
 import type { PdfPage, SourceDoc, SourceKind } from './types'
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
+// 把 pdf.js 的 worker 内联进包里：普通网页版与单文件网页版（file:// 直接打开）都能用，不再依赖单独的 worker 文件
+pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }))
 
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 export const MAX_PAGES = 150
@@ -31,33 +32,67 @@ export function clearSessionPdf() {
   sessionBytes = null
 }
 
+// 版面感知的文本拼接（与后端 netlify/functions/lib/text.mjs 保持一致）：
+// 按 y 归并成行、按 x 间隙区分词间空格与跨列间隔、按行首 x 还原缩进，尽量保留代码/公式/列表的层次。
 function textFromItems(items: unknown[]): string {
-  let out = ''
-  let lastY: number | null = null
-  let lastH = 10
-  for (const raw of items) {
-    const it = raw as { str?: string; transform?: number[]; hasEOL?: boolean }
-    if (!it || typeof it.str !== 'string') continue
-    const tr = it.transform || []
-    const y = typeof tr[5] === 'number' ? tr[5] : null
-    const h = Math.abs(tr[3]) || 10
-    if (lastY !== null && y !== null && Math.abs(y - lastY) > Math.max(3, 0.6 * Math.min(h, lastH))) out += '\n'
-    out += it.str
-    if (it.hasEOL) out += '\n'
-    if (y !== null) {
-      lastY = y
-      lastH = h
-    }
+  const lines: { y: number; h: number; x0: number; end: number; parts: string[] }[] = []
+  let cur: { y: number; h: number; x0: number; end: number; parts: string[] } | null = null
+  const flush = () => {
+    if (cur && cur.parts.length) lines.push(cur)
+    cur = null
   }
-  return cleanPageText(out)
+  const pushItem = (it: { str: string; transform?: number[]; width?: number }) => {
+    const tr = it.transform || []
+    const x = typeof tr[4] === 'number' ? tr[4] : 0
+    const y = typeof tr[5] === 'number' ? tr[5] : 0
+    const h = Math.abs(tr[3]) || Math.abs(tr[0]) || 10
+    const w = typeof it.width === 'number' && it.width > 0 ? it.width : it.str.length * h * 0.5
+    if (cur && Math.abs(y - cur.y) <= Math.max(2, 0.45 * Math.min(h, cur.h))) {
+      const gap = x - cur.end
+      if (gap > h * 2.2) cur.parts.push('\u00A0')
+      else if (gap > Math.max(1.2, h * 0.28)) cur.parts.push(' ')
+      cur.end = Math.max(cur.end, x + w)
+      cur.h = Math.max(cur.h, h)
+    } else {
+      flush()
+      cur = { y, h, x0: x, end: x + w, parts: [] }
+    }
+    cur.parts.push(it.str)
+  }
+  for (const raw of items) {
+    const it = raw as { str?: string; transform?: number[]; width?: number; hasEOL?: boolean } | null
+    if (!it || typeof it.str !== 'string') continue
+    if (it.str) pushItem({ str: it.str, transform: it.transform, width: it.width })
+    if (it.hasEOL) flush()
+  }
+  flush()
+  if (!lines.length) return ''
+  // 以出现最多的行首位置（中位数）作为正文左边距，正文行不缩进，标题/代码/列表相对它缩进
+  const xs = lines.map((l) => l.x0).sort((a, b) => a - b)
+  const base = xs[Math.floor(xs.length / 2)]
+  const out = lines.map((l) => {
+    const dx = l.x0 - base
+    let indent = dx > l.h * 0.9 ? Math.min(12, Math.round(dx / (l.h * 0.55))) : 0
+    if (indent < 2) indent = 0
+    const body = l.parts.join('').replace(/^[ \t]+|[ \t]+$/g, '')
+    return ' '.repeat(indent) + body
+  })
+  return cleanPageText(out.join('\n'))
 }
 
 export function cleanPageText(s: string): string {
   return s
     .replace(/\r/g, '')
-    .replace(/([\u3400-\u9fff])[ \t]+(?=[\u3400-\u9fff])/g, '$1')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/[ \t]{2,}/g, ' ')
+    .split('\n')
+    .map((line) => {
+      const m = line.match(/^[ \t]*/)
+      const lead = Math.min(m ? m[0].length : 0, 12)
+      let body = line.slice(m ? m[0].length : 0)
+      body = body.replace(/([\u3400-\u9fff])[ \t]+(?=[\u3400-\u9fff])/g, '$1')
+      body = body.replace(/[ \t]+/g, ' ').replace(/\u00A0+/g, ' ').replace(/[ \t]+$/g, '')
+      return body ? ' '.repeat(lead) + body : ''
+    })
+    .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 }
@@ -120,11 +155,50 @@ export async function loadPdfFromFile(file: File): Promise<SourceDoc> {
   }
 }
 
-export async function loadSamplePdf(url = '/samples/sample-handout.pdf', fileName = '示例讲义 · 数据结构与算法 第4章.pdf'): Promise<SourceDoc> {
-  const res = await fetch(url)
+export function sampleHandoutUrl(): string {
+  const base =
+    typeof window !== 'undefined'
+      ? String((window as unknown as { __ZHITU_SAMPLE_BASE__?: string }).__ZHITU_SAMPLE_BASE__ || '').replace(/\/+$/, '')
+      : ''
+  return base + '/samples/sample-handout.pdf'
+}
+
+export async function loadSamplePdf(url = sampleHandoutUrl(), fileName = '示例讲义 · 数据结构与算法 第4章.pdf'): Promise<SourceDoc> {
+  let res: Response
+  try {
+    res = await fetch(url)
+  } catch {
+    throw new Error('连不上知图线上服务，请检查网络后重试。')
+  }
   if (!res.ok) throw new Error('示例讲义加载失败，请稍后重试。')
   const buf = new Uint8Array(await res.arrayBuffer())
   return loadPdfFromBytes(buf, fileName, 'sample')
+}
+
+/** 当前会话里 PDF 的总页数（没有可渲染文档时返回 0） */
+export function sessionPageCount(): number {
+  return sessionPdf ? sessionPdf.numPages : 0
+}
+
+/** 把指定页渲染到一张离屏 canvas（OCR 用），targetWidth 为输出像素宽度；失败返回 null */
+export async function renderPageToCanvas(pageNo: number, targetWidth = 1700): Promise<HTMLCanvasElement | null> {
+  if (!sessionPdf) return null
+  try {
+    const page = await sessionPdf.getPage(pageNo)
+    const base = page.getViewport({ scale: 1 })
+    const scale = Math.min(3, Math.max(1, targetWidth / base.width))
+    const vp = page.getViewport({ scale })
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.floor(vp.width)
+    canvas.height = Math.floor(vp.height)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    await page.render({ canvas, canvasContext: ctx, viewport: vp } as never).promise
+    page.cleanup()
+    return canvas
+  } catch {
+    return null
+  }
 }
 
 // 同一 canvas 上并发渲染会相互打断（React StrictMode 会把 effect 连跑两次）。

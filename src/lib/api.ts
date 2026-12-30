@@ -23,10 +23,19 @@ export class ApiError extends Error {
   }
 }
 
+// 单文件网页版（用 file:// 直接打开）通过 window.__ZHITU_API_BASE__ 指到线上后端；普通网页版为空，走同源 /api
+function apiUrl(path: string): string {
+  const base =
+    typeof window !== 'undefined'
+      ? String((window as unknown as { __ZHITU_API_BASE__?: string }).__ZHITU_API_BASE__ || '').replace(/\/+$/, '')
+      : ''
+  return base ? base + path : path
+}
+
 async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<{ result: T; meta: AgentMeta }> {
   let res: Response
   try {
-    res = await fetch(path, {
+    res = await fetch(apiUrl(path), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -56,7 +65,10 @@ export interface ReviewResponse {
 }
 
 export const api = {
-  health: () => fetch('/api/health').then((r) => r.json() as Promise<{ ok: boolean; configured: boolean; model: string }>),
+  health: () =>
+    fetch(apiUrl('/api/health')).then(
+      (r) => r.json() as Promise<{ ok: boolean; configured: boolean; model: string; reviewModel?: string; cacheDays?: number }>,
+    ),
 
   gate: (payload: { fileName: string; pages: PdfPage[] }, signal?: AbortSignal) =>
     post<GateResult>('/api/agent/gate', payload, signal),

@@ -1,4 +1,6 @@
 import { useApp } from '../lib/store'
+import { AGENT_ORDER } from '../lib/agentInfo'
+import { buildPackHtml, buildPackJson, exportFileName } from '../lib/exportPack'
 import type { ViewTab } from '../lib/types'
 import AgentStrip from './AgentStrip'
 import KnowledgeList from './KnowledgeList'
@@ -6,6 +8,17 @@ import MindMap from './MindMap'
 import Quiz from './Quiz'
 import TopBar from './TopBar'
 import { IconChevronRight, IconShield } from './Icons'
+
+function downloadText(name: string, text: string, mime: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: mime }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 2000)
+}
 
 function MasteryMeter({ total, known, fuzzy, unknown, fresh }: { total: number; known: number; fuzzy: number; unknown: number; fresh: number }) {
   const pct = (n: number) => `${total ? (n / total) * 100 : 0}%`
@@ -51,6 +64,8 @@ export default function ResultView() {
   const setTab = useApp((s) => s.setTab)
   const mastery = useApp((s) => s.mastery)
   const openDrawer = useApp((s) => s.openDrawer)
+  const source = useApp((s) => s.source)
+  const runs = useApp((s) => s.runs)
   if (!pack) return null
 
   const total = pack.points.length
@@ -65,6 +80,14 @@ export default function ResultView() {
   }
   const fresh = total - known - fuzzy - unknown
   const stats = pack.review.stats
+  const cachedCount = AGENT_ORDER.filter((id) => runs[id]?.meta?.cached).length
+
+  const exportHtml = () => {
+    downloadText(exportFileName(pack, 'html'), buildPackHtml(pack, source, mastery), 'text/html;charset=utf-8')
+  }
+  const exportJson = () => {
+    downloadText(exportFileName(pack, 'json'), buildPackJson(pack, source, mastery), 'application/json;charset=utf-8')
+  }
 
   const tabs: { id: ViewTab; label: string; hint: string }[] = [
     { id: 'map', label: '思维导图', hint: `${total} 个知识点` },
@@ -99,6 +122,13 @@ export default function ResultView() {
                 查看审校报告
                 <IconChevronRight size={13} />
               </button>
+              <button type="button" className="rh-link" onClick={exportHtml} title="导出可离线打开、可直接打印或另存为 PDF 的复习包网页文件（也能重新导入知图）">
+                导出复习包
+              </button>
+              <button type="button" className="rh-link" onClick={exportJson} title="导出 JSON 数据备份（含原文页面，可重新导入）">
+                备份数据
+              </button>
+              {cachedCount > 0 && <span className="rh-cached">本次复用缓存 {cachedCount} 处</span>}
             </div>
           </div>
           <div className="rh-right">

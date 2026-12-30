@@ -560,6 +560,31 @@
   margin-bottom: 26px;
   max-width: 40em;
 }
+.ocr-box {
+  margin: 0 0 22px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 760px;
+}
+.ocr-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 750;
+}
+.ocr-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--ink-2);
+}
+.ocr-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-3);
+}
 .uns-actions {
   display: flex;
   align-items: center;
@@ -627,6 +652,16 @@
 .rh-link:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.rh-cached {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-2);
+  background: #eef1f6;
+  border-radius: 5px;
+  padding: 1px 8px;
 }
 .rh-right {
   flex: none;

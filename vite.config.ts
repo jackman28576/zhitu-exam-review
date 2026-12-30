@@ -53,13 +53,44 @@ function localApi(): Plugin {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  for (const key of ['DEEPSEEK_API_KEY', 'LLM_BASE_URL', 'LLM_MODEL', 'ALLOW_PRIVATE_FETCH']) {
+  for (const key of [
+    'DEEPSEEK_API_KEY',
+    'LLM_BASE_URL',
+    'LLM_MODEL',
+    'LLM_REVIEW_MODEL',
+    'LLM_REVIEW_EFFORT',
+    'ALLOW_PRIVATE_FETCH',
+    'AGENT_CACHE_DAYS',
+    'DAILY_GLOBAL_MODEL_CALLS',
+    'DAILY_GLOBAL_TOKENS',
+    'DAILY_IP_MODEL_CALLS',
+    'DAILY_IP_TOKENS',
+    'ALLOWED_ORIGINS',
+    'ADMIN_TOKEN',
+  ]) {
     if (env[key] && !process.env[key]) process.env[key] = env[key]
   }
   return {
-    plugins: [react(), localApi()],
+    plugins: [react(), localApi(), standaloneGlobals()],
     server: { host: '127.0.0.1', port: 5173, strictPort: true },
     preview: { host: '127.0.0.1', port: 4173, strictPort: true },
     build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
   }
 })
+
+// 构建“单文件网页版”时（ZHITU_STANDALONE_API_BASE=https://…）向页面注入线上后端地址；
+// 普通构建不设置该环境变量，页面仍然走同源 /api。
+function standaloneGlobals(): Plugin {
+  return {
+    name: 'zhitu-standalone-globals',
+    transformIndexHtml(html) {
+      const base = process.env.ZHITU_STANDALONE_API_BASE
+      if (!base) return html
+      const b = JSON.stringify(base.replace(/\/+$/, ''))
+      return html.replace(
+        '</head>',
+        `    <script>window.__ZHITU_API_BASE__=${b};window.__ZHITU_SAMPLE_BASE__=${b};</script>\n  </head>`,
+      )
+    },
+  }
+}

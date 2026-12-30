@@ -250,7 +250,7 @@ function AgentView({ agentId }: { agentId: keyof typeof AGENT_INFO }) {
           </div>
           <div>
             <span className="ad-stat-label">模型调用</span>
-            <span className="ad-stat-value num">{meta?.calls ?? 0} 次</span>
+            <span className="ad-stat-value num">{meta?.cached ? '0 次（复用缓存）' : `${meta?.calls ?? 0} 次`}</span>
           </div>
           <div>
             <span className="ad-stat-label">消耗 tokens</span>
@@ -290,7 +290,11 @@ function AgentView({ agentId }: { agentId: keyof typeof AGENT_INFO }) {
         {meta?.model && (
           <p className="ad-model">
             模型：{meta.model}
-            {meta.promptTokens ? ` · 输入 ${meta.promptTokens.toLocaleString()} tokens · 输出 ${(meta.completionTokens || 0).toLocaleString()} tokens` : ''}
+            {meta.cached
+              ? ' · 本次复用缓存，未重新调用模型'
+              : meta.promptTokens
+                ? ` · 输入 ${meta.promptTokens.toLocaleString()} tokens · 输出 ${(meta.completionTokens || 0).toLocaleString()} tokens`
+                : ''}
           </p>
         )}
       </div>

@@ -18,13 +18,27 @@ export default function Landing() {
   const ingestUrl = useApp((s) => s.ingestUrl)
   const restoreStored = useApp((s) => s.restoreStored)
   const hasStored = useApp((s) => s.hasStored)
+  const resumeDoc = useApp((s) => s.resumeDoc)
+  const resumeInterrupted = useApp((s) => s.resumeInterrupted)
+  const importPackFile = useApp((s) => s.importPackFile)
 
   const inputRef = useRef<HTMLInputElement>(null)
+  const importRef = useRef<HTMLInputElement>(null)
   const [drag, setDrag] = useState(false)
   const [url, setUrl] = useState('')
   const [urlErr, setUrlErr] = useState<string | null>(null)
+  const [importErr, setImportErr] = useState<string | null>(null)
 
   const pickFile = () => inputRef.current?.click()
+
+  const onImportFile = async (file: File) => {
+    setImportErr(null)
+    try {
+      await importPackFile(file)
+    } catch (e) {
+      setImportErr((e as Error)?.message || '导入失败，请确认文件是知图导出的复习包。')
+    }
+  }
 
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault()
@@ -100,7 +114,7 @@ export default function Landing() {
                 </span>
                 <span className="dropzone-text">
                   <span className="dropzone-title">把 PDF 讲义拖到这里，或点击选择文件</span>
-                  <span className="dropzone-sub">支持文字版 PDF · 单份不超过 20 MB · 建议 60 页以内</span>
+                  <span className="dropzone-sub">支持文字版 PDF（扫描件可试 OCR）· 单份不超过 20 MB · 建议 60 页以内</span>
                 </span>
                 <span className="btn btn-primary dropzone-btn">选择 PDF 文件</span>
                 <input
@@ -151,6 +165,19 @@ export default function Landing() {
                 <button type="button" className="link-btn" onClick={() => void ingestSample()}>
                   用示例讲义试试 <IconArrowRight size={14} />
                 </button>
+                {resumeDoc && (
+                  <>
+                    <span className="foot-dot">·</span>
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() => void resumeInterrupted()}
+                      title={`继续生成《${resumeDoc.fileName}》：已完成的环节直接复用缓存，只补跑没做完的部分`}
+                    >
+                      继续上次未完成的讲义
+                    </button>
+                  </>
+                )}
                 {hasStored && (
                   <>
                     <span className="foot-dot">·</span>
@@ -159,7 +186,28 @@ export default function Landing() {
                     </button>
                   </>
                 )}
+                <span className="foot-dot">·</span>
+                <button type="button" className="link-btn" onClick={() => importRef.current?.click()} title="导入知图导出的复习包网页文件（.html）或数据备份（.json）">
+                  导入复习包文件
+                </button>
+                <input
+                  ref={importRef}
+                  className="sr-only"
+                  type="file"
+                  accept=".html,.json,text/html,application/json"
+                  tabIndex={-1}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) void onImportFile(f)
+                    e.target.value = ''
+                  }}
+                />
               </div>
+              {importErr && (
+                <p className="url-err" role="alert">
+                  {importErr}
+                </p>
+              )}
             </div>
           </div>
 

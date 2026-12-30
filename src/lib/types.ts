@@ -10,6 +10,8 @@ export interface AgentMeta {
   promptTokens?: number
   completionTokens?: number
   attempts?: number
+  /** 本次结果来自服务端缓存（没有重新调用模型） */
+  cached?: boolean
 }
 
 export interface AgentRun {

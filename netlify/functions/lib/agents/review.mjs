@@ -1,5 +1,6 @@
 // 审校 · 质检：规则核验（页码 / 引文 / 题目结构）+ 模型复核（答案与讲解）
-import { chatJSON } from '../llm.mjs'
+// 模型复核优先用独立的审校模型（LLM_REVIEW_MODEL，如更擅长推理的 deepseek-v4-pro），避免“自己复核自己”
+import { chatJSON, env, llmConfig } from '../llm.mjs'
 import { clip, locateQuote, norm, reviewDigest } from '../text.mjs'
 
 /** 校验前端传来的规范题目结构；不合法返回 null */
@@ -112,11 +113,24 @@ export async function run(payload) {
   // ---------- 3. 模型复核 ----------
   let summary = ''
   let questionsVerified = questions.length
+  let reviewModelName = ''
+  const reviewModel = env('LLM_REVIEW_MODEL')
   if (questions.length) {
     const digest = reviewDigest(fixedPoints, questions)
     const user = `讲义：${clip(payload?.docTitle || '讲义', 30)}\n\n${digest}\n\n请审校以上内容。`
     try {
-      const { data } = await chatJSON({ system: SYSTEM, user, maxTokens: 1400, temperature: 0.1, timeoutMs: 45000 })
+      const { data, meta } = await chatJSON({
+        system: SYSTEM,
+        user,
+        // 推理型审校模型（deepseek-v4-pro）的思考过程也计入 max_tokens，留足预算避免 JSON 被截断；
+        // 思考强度默认 low：审校任务不复杂，high 思考会让大讲义超时（Netlify 函数有时长上限）
+        maxTokens: reviewModel ? 3200 : 1400,
+        temperature: 0.1,
+        timeoutMs: 60000,
+        model: reviewModel || undefined,
+        reasoningEffort: reviewModel ? env('LLM_REVIEW_EFFORT', 'low') : undefined,
+      })
+      reviewModelName = meta?.model || reviewModel || llmConfig().reviewModel
       const qById = new Map(questions.map((q) => [q.id, q]))
       const toDrop = new Set()
       for (const f of Array.isArray(data?.questionFixes) ? data.questionFixes : []) {
@@ -189,6 +203,6 @@ export async function run(payload) {
   }
   return {
     result: { report, pointPageFixes, questions },
-    meta: { calls: questions.length ? 1 : 0 },
+    meta: { calls: reviewModelName ? 1 : 0, ...(reviewModelName ? { model: reviewModelName } : {}) },
   }
 }

@@ -9,15 +9,18 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "smoke": "node scripts/smoke-agents.mjs public/samples/sample-handout.pdf",
     "e2e": "python tests/e2e_flows.py"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.1",
     "@fontsource-variable/noto-sans-sc": "^6.0.1",
+    "@netlify/blobs": "^11.1.15",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "tesseract.js": "^7.0.0",
     "zustand": "^5.1.1"
   },
   "devDependencies": {
@@ -25,6 +28,7 @@
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.4.0",
     "typescript": "^5.9.3",
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }

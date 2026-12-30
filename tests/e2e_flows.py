@@ -158,6 +158,34 @@ def main():
         shot(page, "10-quiz-report.png")
         page.evaluate("window.scrollTo(0, 0)")
 
+        print("[3d] 导出复习包（可离线打开/打印的 HTML，内嵌可再导入的数据）")
+        with page.expect_download() as dl:
+            page.get_by_role("button", name="导出复习包").click()
+        d = dl.value
+        export_path = os.path.join(SHOTS, "..", "_export_test.html")
+        d.save_as(export_path)
+        size = os.path.getsize(export_path)
+        print("  export:", d.suggested_filename, size, "bytes")
+        assert d.suggested_filename.startswith("知图复习包-") and d.suggested_filename.endswith(".html")
+        assert size > 5000
+        with open(export_path, encoding="utf-8") as f:
+            exported = f.read()
+        assert 'id="zhitu-pack-data"' in exported and "参考答案" in exported
+        os.remove(export_path)
+
+        print("[3e] 同一份讲义再跑一次 → 应命中服务端缓存（秒回、不花额度）")
+        t0 = time.time()
+        page.click(".ws-head .btn-ghost")
+        page.wait_for_selector(".hero-title")
+        page.set_input_files("input[type=file]", os.path.join(ROOT, "tests", "fixtures", "handout-os.pdf"))
+        page.wait_for_selector(".result-head", timeout=60000)
+        rerun_s = round(time.time() - t0, 1)
+        cached_text = page.inner_text(".rh-cached") if page.locator(".rh-cached").count() else ""
+        print("  rerun:", rerun_s, "s |", cached_text)
+        assert "复用缓存" in cached_text, "第二次运行没有命中缓存"
+        assert "7 处" in cached_text, f"应当 7 个环节都命中缓存：{cached_text}"
+        assert rerun_s < 20, f"缓存命中后仍耗时 {rerun_s}s"
+
         print("[4] 移动端视口检查落地页")
         m = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2)
         mp = m.new_page()

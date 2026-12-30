@@ -56,7 +56,7 @@ async function mapPool<T, R>(items: T[], limit: number, fn: (item: T, index: num
 }
 
 function newMeta(): AgentMeta & { calls: number; promptTokens: number; completionTokens: number } {
-  return { calls: 0, promptTokens: 0, completionTokens: 0 }
+  return { calls: 0, promptTokens: 0, completionTokens: 0, cached: true }
 }
 function addMeta(acc: AgentMeta & { calls: number; promptTokens: number; completionTokens: number }, m?: AgentMeta) {
   if (!m) return
@@ -65,6 +65,8 @@ function addMeta(acc: AgentMeta & { calls: number; promptTokens: number; complet
   acc.promptTokens = (acc.promptTokens || 0) + (m.promptTokens || 0)
   acc.completionTokens = (acc.completionTokens || 0) + (m.completionTokens || 0)
   if (m.attempts) acc.attempts = (acc.attempts || 0) + m.attempts
+  // 分批次并行的智能体：所有批次都命中缓存才算“复用缓存”
+  acc.cached = Boolean(acc.cached) && Boolean(m.cached)
 }
 
 export function fingerprintOf(doc: SourceDoc, title: string): string {
