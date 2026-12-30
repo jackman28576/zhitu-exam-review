@@ -5,7 +5,7 @@
 上传一份 PDF 讲义，「知图」会把它变成三样东西：**一张知识点思维导图**、**一份按导图顺序排列、带原文页码的精讲清单**、**一套可以直接在网页上作答的自测题**。如果上传的不是讲义，第一位智能体会把它拦下，直接提示 **“暂不支持此功能”**，不生成任何内容。
 
 - 在线体验：https://zhitu-exam-review.netlify.app（发布后填入）
-- 源码仓库：https://github.com/chulian-health/zhitu-exam-review（发布后填入）
+- 源码仓库：https://github.com/jackman28576/zhitu-exam-review
 
 ![落地页](docs/screenshots/01-landing.png)
 
